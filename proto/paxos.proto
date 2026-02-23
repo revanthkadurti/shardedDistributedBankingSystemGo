@@ -1,0 +1,193 @@
+syntax = "proto3";
+
+package two_pc;
+
+option go_package = "two_pc/proto;proto";
+
+
+service PaxosNode {
+  // Paxos 
+  rpc SendPrepare(PrepareRequest) returns (PromiseResponse);
+  rpc SendNewView(NewViewRequest) returns (NewViewResponse);
+  rpc SendAccept(AcceptRequest) returns (AcceptResponse);
+  rpc SendAccepted(AcceptedRequest) returns (AcceptedResponse);
+  rpc SendCommit(CommitRequest) returns (CommitResponse);
+
+  // Client entrypoint
+  rpc HandleClientRequest(ClientRequest) returns (ClientResponse);
+
+  // Node control
+  rpc FailNode(Empty) returns (Empty);
+  rpc RecoverNode(Empty) returns (Empty);
+
+  // config/project harness data 
+  rpc ResetState(Empty) returns (Empty);
+  rpc GetStatus(Empty) returns (StatusResponse);
+  rpc PrintDB(Empty) returns (PrintResponse);
+  rpc PrintLog(Empty) returns (PrintResponse);
+  rpc PrintStatus(PrintStatusRequest) returns (PrintStatusResponse);
+  rpc PrintView(Empty) returns (PrintViewResponse);
+  rpc CatchUp(CatchUpRequest) returns (CatchUpResponse);
+
+  // 2PC
+  rpc TwoPCPrepare(Prepare2PCRequest) returns (Prepare2PCResponse);
+  rpc TwoPCCommit(Commit2PCRequest) returns (Commit2PCResponse);
+  rpc TwoPCAbort(Abort2PCRequest) returns (Abort2PCResponse);
+  rpc TwoPCAck(Ack2PCRequest) returns (Ack2PCResponse);
+  rpc UpdateShardMap(Empty) returns (Empty);
+}
+
+message BallotNumber {
+  int32 number = 1;
+  int32 node_id = 2;
+}
+message Empty{}
+message Transaction {
+  string sender = 1;
+  string receiver = 2;  
+  int32 amount = 3;     
+}
+
+message ClientRequest {
+  string client_id = 1;
+  int64 timestamp = 2;
+  string request_id = 3;
+  Transaction transaction = 4;
+}
+
+message ClientResponse {
+  bool success = 1;
+  int32 leader_id = 2;
+  string message = 3; 
+}
+
+message AcceptValue {
+  oneof value {
+    ClientRequest request = 1;
+    TwoPCValue two_pc = 2;
+    bool no_op = 3;
+  }
+}
+
+message AcceptLogEntry {
+  BallotNumber ballot_number = 1;
+  int32 sequence_number = 2; 
+  int64 slot = 3;           
+  AcceptValue accepted_value = 4;
+  string phase = 5;          
+}
+
+message PrepareRequest {
+  BallotNumber ballot_number = 1;
+}
+
+message PromiseResponse {
+  bool promised = 1;
+  BallotNumber ballot_number = 2;
+  repeated AcceptLogEntry accept_log = 3;
+}
+
+message NewViewRequest {
+  BallotNumber ballot_number = 1;
+  repeated AcceptLogEntry accept_log = 2;
+}
+
+message NewViewResponse {}
+
+message AcceptRequest {
+  AcceptLogEntry log_entry = 1;
+}
+
+message AcceptResponse {}
+
+message AcceptedRequest {
+  AcceptLogEntry log_entry = 1;
+}
+
+message AcceptedResponse {}
+
+message CommitRequest {
+  AcceptLogEntry log_entry = 1;
+}
+
+message CommitResponse {}
+
+message StatusResponse {
+  int32 node_id = 1;
+  int32 leader_id = 2;
+  string state = 3;
+}
+
+message PrintResponse {
+  string content = 1;
+}
+
+message PrintStatusRequest {
+  int32 sequence_number = 1;
+}
+
+message PrintStatusResponse {
+  string status = 1;
+}
+
+message PrintViewResponse {
+  repeated NewViewRequest new_views = 1;
+}
+
+message CatchUpRequest {
+  int32 nodeId = 1;
+  int64 lastKnownSeq = 2;
+}
+
+message CatchUpResponse {
+  repeated AcceptLogEntry missingEntries = 1;
+}
+
+message CrossShardMeta {
+  string tx_id = 1;
+  int32 coordinator_cluster = 2;
+  int32 participant_cluster = 3;
+  int64 sequence_number = 4; // tx-level id, shared by P/C/A
+}
+
+message TwoPCValue {
+  CrossShardMeta meta = 1;
+  Transaction tx = 2;
+}
+
+message Prepare2PCRequest {
+  CrossShardMeta meta = 1;
+  Transaction tx = 2;
+}
+
+message Prepare2PCResponse {
+  CrossShardMeta meta = 1;
+  bool prepared = 2;
+}
+
+message Commit2PCRequest {
+  CrossShardMeta meta = 1;
+  Transaction tx = 2;
+}
+
+message Commit2PCResponse {
+  CrossShardMeta meta = 1;
+}
+
+message Abort2PCRequest {
+  CrossShardMeta meta = 1;
+  Transaction tx = 2;
+}
+
+message Abort2PCResponse {
+  CrossShardMeta meta = 1;
+}
+
+message Ack2PCRequest {
+  CrossShardMeta meta = 1;
+  bool commit = 2;
+}
+
+message Ack2PCResponse {
+  CrossShardMeta meta = 1;
+}
